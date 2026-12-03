@@ -2147,22 +2147,57 @@ const MapDashboard = ({ onBack }) => {
               borderRadius:'14px',
               padding:'1rem 1.2rem',
               boxShadow:'0 8px 32px rgba(14,165,233,0.14)',
-              minWidth:'190px',
+              minWidth:'245px',
             }}>
               <div style={{display:'flex',alignItems:'center',gap:'.5rem',marginBottom:'.6rem',borderBottom:'1px solid rgba(14,165,233,0.12)',paddingBottom:'.6rem'}}>
                 <img src={mapIcon} alt="map" style={{width:'22px',height:'22px',objectFit:'contain'}}/>
                 <span style={{fontWeight:'700',color:'#0c4a6e',fontSize:'.95rem'}}>Kota Bekasi</span>
               </div>
               {[
-                ['🌊','Total','  ',`${stats.total} titik`],
-                ['🏙️','Area','  ',`${stats.totalKecamatan} kecamatan`],
-                ['📅','Data','  ',stats.yearRange],
-              ].map(([icon,label,_,val])=>(
-                <div key={label} style={{display:'flex',justifyContent:'space-between',alignItems:'center',fontSize:'.8rem',marginBottom:'.3rem'}}>
-                  <span style={{color:'#64748b',display:'flex',alignItems:'center',gap:'.35rem'}}>{icon==='🌊'?<img src={clipboardIcon} alt="Total" style={{width:'16px',height:'16px',objectFit:'contain'}}/>:icon==='🏙️'?<img src={mapFlagIcon} alt="Area" style={{width:'16px',height:'16px',objectFit:'contain'}}/>:icon==='📅'?<img src={databaseIcon} alt="Data" style={{width:'16px',height:'16px',objectFit:'contain'}}/>:icon} {label}</span>
-                  <span style={{fontWeight:'600',color:'#0c4a6e'}}>{val}</span>
+                {
+                  label: 'Total Kejadian',
+                  val: String(stats.total),
+                  icon: <img src={clipboardIcon} alt="Total Kejadian" style={{width:'16px',height:'16px',objectFit:'contain',flexShrink:0}}/>,
+                  title: 'Akumulasi nilai jumlah_titik berdasarkan dataset banjir yang digunakan',
+                },
+                {
+                  label: 'Lokasi Terpetakan',
+                  val: `${filteredFloodPoints.length} lokasi`,
+                  icon: <MapPin size={15} style={{color:'#0284c7',flexShrink:0}}/>,
+                  title: 'Jumlah fitur lokasi geografis pada layer titik rawan banjir sesuai filter aktif',
+                },
+                {
+                  label: 'Area',
+                  val: `${stats.totalKecamatan} kecamatan`,
+                  icon: <img src={mapFlagIcon} alt="Area" style={{width:'16px',height:'16px',objectFit:'contain',flexShrink:0}}/>,
+                  title: 'Jumlah kecamatan unik yang tercatat dalam dataset',
+                },
+                {
+                  label: 'Periode Data',
+                  val: stats.yearRange,
+                  icon: <img src={databaseIcon} alt="Periode Data" style={{width:'16px',height:'16px',objectFit:'contain',flexShrink:0}}/>,
+                  title: 'Rentang tahun data pada dataset banjir',
+                },
+              ].map(({label,val,icon,title}, idx, arr)=>(
+                <div
+                  key={label}
+                  title={title}
+                  style={{
+                    display:'flex',
+                    justifyContent:'space-between',
+                    alignItems:'center',
+                    gap:'1rem',
+                    fontSize:'.8rem',
+                    marginBottom: idx < arr.length - 1 ? '.35rem' : '0',
+                  }}
+                >
+                  <span style={{color:'#64748b',display:'flex',alignItems:'center',gap:'.4rem',whiteSpace:'nowrap'}}>{icon} {label}</span>
+                  <span style={{fontWeight:'600',color:'#0c4a6e',whiteSpace:'nowrap'}}>{val}</span>
                 </div>
               ))}
+              <div style={{marginTop:'.55rem',paddingTop:'.45rem',borderTop:'1px solid rgba(14,165,233,0.1)',fontSize:'.68rem',color:'#64748b',lineHeight:1.35}}>
+                Akumulasi berdasarkan dataset banjir
+              </div>
             </div>
 
             {/* Risk legend overlay */}
