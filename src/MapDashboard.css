@@ -1688,15 +1688,68 @@
   border: 1px dashed #cbd5e1;
 }
 
+/* Pembungkus tabel hasil analisis dengan scrollbar horizontal sinkron di bagian atas (sticky) */
+.results-table-wrapper {
+  position: relative;
+  margin-top: 0.35rem;
+}
+
+.results-table-top-scroll {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  padding: 4px 0 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(14, 165, 233, 0.65) rgba(226, 232, 240, 0.75);
+}
+
+.results-table-top-scroll::-webkit-scrollbar {
+  height: 10px;
+}
+
+.results-table-top-scroll::-webkit-scrollbar-track {
+  background: rgba(226, 232, 240, 0.75);
+  border-radius: 999px;
+}
+
+.results-table-top-scroll::-webkit-scrollbar-thumb {
+  background: rgba(14, 165, 233, 0.65);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.results-table-top-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(2, 132, 199, 0.85);
+  background-clip: content-box;
+}
+
+.results-table-top-scroll-spacer {
+  height: 1px;
+  min-width: 500px;
+}
+
 /* Tabel hasil analisis dengan scroll horizontal yang konsisten dan responsif. */
 .results-table {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  margin-top: 0.35rem;
+  margin-top: 0;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 0 0 10px 10px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   background: #ffffff;
+  scrollbar-width: none;
+}
+
+.results-table::-webkit-scrollbar {
+  display: none;
 }
 
 .results-table table {
@@ -2266,6 +2319,26 @@
   background: rgba(30, 41, 59, 0.5);
   color: #94a3b8;
   border-color: rgba(148, 163, 184, 0.25);
+}
+
+.dark-mode .results-table-top-scroll {
+  background: #1e293b;
+  border-color: rgba(148, 163, 184, 0.25);
+  scrollbar-color: rgba(56, 189, 248, 0.65) rgba(15, 23, 42, 0.85);
+}
+
+.dark-mode .results-table-top-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.85);
+}
+
+.dark-mode .results-table-top-scroll::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.65);
+  background-clip: content-box;
+}
+
+.dark-mode .results-table-top-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(56, 189, 248, 0.9);
+  background-clip: content-box;
 }
 
 .dark-mode .results-table {

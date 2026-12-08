@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Download, Map as MapIcon, Activity, TrendingUp } from 'lucide-react';
 import {
   BarChart,
@@ -15,6 +15,74 @@ import {
   PolarAngleAxis,
   PolarRadiusAxis,
 } from 'recharts';
+
+function TopScrollableTable({ children, syncKey }) {
+  const topScrollRef = useRef(null);
+  const spacerRef = useRef(null);
+  const tableScrollRef = useRef(null);
+
+  useEffect(() => {
+    const tableEl = tableScrollRef.current;
+    const spacerEl = spacerRef.current;
+    if (!tableEl || !spacerEl) return undefined;
+
+    const updateWidth = () => {
+      const nextWidth = Math.max(tableEl.scrollWidth || 0, 500);
+      spacerEl.style.width = `${nextWidth}px`;
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateWidth);
+      observer.observe(tableEl);
+      const innerTable = tableEl.querySelector('table');
+      if (innerTable) observer.observe(innerTable);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, [syncKey]);
+
+  const handleTopScroll = () => {
+    const topEl = topScrollRef.current;
+    const tableEl = tableScrollRef.current;
+    if (!topEl || !tableEl) return;
+    if (Math.abs(tableEl.scrollLeft - topEl.scrollLeft) >= 1) {
+      tableEl.scrollLeft = topEl.scrollLeft;
+    }
+  };
+
+  const handleTableScroll = () => {
+    const topEl = topScrollRef.current;
+    const tableEl = tableScrollRef.current;
+    if (!topEl || !tableEl) return;
+    if (Math.abs(topEl.scrollLeft - tableEl.scrollLeft) >= 1) {
+      topEl.scrollLeft = tableEl.scrollLeft;
+    }
+  };
+
+  return (
+    <div className="results-table-wrapper">
+      <div
+        className="results-table-top-scroll"
+        ref={topScrollRef}
+        onScroll={handleTopScroll}
+        aria-label="Geser tabel hasil secara horizontal"
+      >
+        <div className="results-table-top-scroll-spacer" ref={spacerRef} />
+      </div>
+      <div
+        className="results-table"
+        ref={tableScrollRef}
+        onScroll={handleTableScroll}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function SpatialAnalysisPanel({
   activeTab,
@@ -271,7 +339,7 @@ export default function SpatialAnalysisPanel({
                   <div className="table-scroll-hint">
                     <span>⇄ Geser tabel secara horizontal untuk melihat semua kolom</span>
                   </div>
-                  <div className="results-table">
+                  <TopScrollableTable syncKey={`buffer-${spatialResultFilter}-${filteredAnalysisResults.length}`}>
                     <table>
                       <thead>
                         <tr>
@@ -306,7 +374,7 @@ export default function SpatialAnalysisPanel({
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TopScrollableTable>
                 </div>
               )}
               {selectedAnalysis === 'proximity' && (
@@ -334,7 +402,7 @@ export default function SpatialAnalysisPanel({
                   <div className="table-scroll-hint">
                     <span>⇄ Geser tabel secara horizontal untuk melihat semua kolom</span>
                   </div>
-                  <div className="results-table">
+                  <TopScrollableTable syncKey={`proximity-${spatialResultFilter}-${filteredAnalysisResults.length}`}>
                     <table>
                       <thead>
                         <tr>
@@ -373,7 +441,7 @@ export default function SpatialAnalysisPanel({
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TopScrollableTable>
                 </div>
               )}
             </div>
