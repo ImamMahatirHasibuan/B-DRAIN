@@ -200,6 +200,14 @@ const GeomanControl = () => {
  * @returns {null} Komponen ini tidak merender elemen DOM sendiri.
  */
 const MapClickHandler = ({ active, onPick }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (active && map) {
+      map.closePopup();
+    }
+  }, [active, map]);
+
   useMapEvents({
     click: (e) => {
       if (active) onPick(e.latlng);
@@ -1286,12 +1294,21 @@ const MapDashboard = ({ onBack }) => {
       // Mengetuk tab aktif kembali akan menutup panel ke tampilan peta
       setSidebarOpen(false);
     } else {
+      if (tab !== 'ai') {
+        setMlPickMode(false);
+      }
       setActiveTab(tab);
       if (isMobileViewport) {
         setSidebarOpen(true);
       }
     }
   };
+
+  // Mode pemilihan lokasi pada tab Risiko: menonaktifkan interaktivitas klik layer overlay
+  // agar klik peta diprioritaskan ke MapClickHandler tanpa memicu popup batas administrasi.
+  const isRiskPickMode = activeTab === 'ai' && mlPickMode;
+  const layerInteractive = !isRiskPickMode;
+  const interactionMode = isRiskPickMode ? 'pick' : 'view';
 
   return (
     <div className={`app-container ${darkMode ? 'dark-mode' : ''} ${sidebarOpen ? 'sidebar-open' : ''}`}>
@@ -1699,11 +1716,11 @@ const MapDashboard = ({ onBack }) => {
         {/* MAP SECTION */}
         <main className="map-section">
           {/* Peta Leaflet utama. Seluruh layer GeoJSON, marker, dan popup dirender sebagai anak komponen ini */}
-          <MapContainer center={mapCenter} zoom={12} style={{height:'100%',width:'100%', cursor: mlPickMode ? 'crosshair' : ''}} className="leaflet-container">
+          <MapContainer center={mapCenter} zoom={12} style={{height:'100%',width:'100%', cursor: isRiskPickMode ? 'crosshair' : ''}} className="leaflet-container">
 
             <GeomanControl />
             <MapClickHandler
-              active={mlPickMode}
+              active={isRiskPickMode}
               onPick={(latlng) => {
                 resolvePickedLocationToKelurahan(latlng);
               }}
@@ -1725,20 +1742,22 @@ const MapDashboard = ({ onBack }) => {
             {/* ── Flood Risk polygons */}
             {activeLayers.floodRisk && floodRiskData && (
               <GeoJSON
-                key="flood-risk"
+                key={`flood-risk-${interactionMode}`}
                 data={floodRiskData}
+                interactive={layerInteractive}
                 style={floodRiskStyle}
-                onEachFeature={onEachFloodRiskFeature}
+                onEachFeature={layerInteractive ? onEachFloodRiskFeature : undefined}
               />
             )}
 
             {/* ── Drainage channel lines */}
             {activeLayers.drainage && drainageData && (
               <GeoJSON
-                key="drainage"
+                key={`drainage-${interactionMode}`}
                 data={drainageData}
+                interactive={layerInteractive}
                 style={drainageStyle}
-                onEachFeature={(f, l) => {
+                onEachFeature={layerInteractive ? (f, l) => {
                   const p = f.properties || {};
                   l.bindPopup(`
                     <div class="custom-popup">
@@ -1749,15 +1768,16 @@ const MapDashboard = ({ onBack }) => {
                       <p style="margin-top: 8px; font-size: 0.85em;"><strong>Sumber:</strong> BIG 1:25.000 (SUNGAI_LN_25K)</p>
                     </div>
                   `);
-                }}
+                } : undefined}
               />
             )}
 
             {/* ── Hospital markers */}
             {activeLayers.hospitals && hospitalData && (
               <GeoJSON
-                key="hospitals"
+                key={`hospitals-${interactionMode}`}
                 data={hospitalData}
+                interactive={layerInteractive}
                 pointToLayer={(feature, latlng) => {
                   const icon = L.divIcon({
                     html: '<div style="background:#3b82f6;border:2px solid #1e40af;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:14px;font-weight:bold;box-shadow:0 1px 4px rgba(0,0,0,0.3);">+</div>',
@@ -1765,9 +1785,9 @@ const MapDashboard = ({ onBack }) => {
                     iconAnchor: [11, 11],
                     popupAnchor: [0, -11],
                   });
-                  return L.marker(latlng, { icon });
+                  return L.marker(latlng, { icon, interactive: layerInteractive });
                 }}
-                onEachFeature={(feature, layer) => {
+                onEachFeature={layerInteractive ? (feature, layer) => {
                   const p = feature.properties || {};
                   const name = p.name || p.Nama || p.nama || 'Rumah Sakit';
                   const type = p.type || p.Tipe || p.tipe || 'Fasilitas Kesehatan';
@@ -1779,70 +1799,79 @@ const MapDashboard = ({ onBack }) => {
                       <p style="margin-top: 8px; font-size: 0.85em;"><strong>Sumber:</strong> Pemetaan Jawa Barat</p>
                     </div>
                   `);
-                }}
+                } : undefined}
               />
             )}
 
             {/* ── Flood point markers */}
             {activeLayers.floodPoints && filteredFloodPoints.map(point => (
               <Marker
-                key={point.id}
+                key={`${point.id}-${interactionMode}`}
                 position={[point.lat, point.lng]}
                 icon={createMarkerIcon(point.severity, selectedPoint?.id === point.id)}
-                eventHandlers={{ click: () => setSelectedPoint(point) }}
+                interactive={layerInteractive}
+                eventHandlers={layerInteractive ? { click: () => setSelectedPoint(point) } : undefined}
               >
-                <Popup className="custom-popup" maxWidth={280} minWidth={240} autoPan>
-                  <div className="popup-content">
-                    <h4 style={{display:'flex',alignItems:'center',gap:'.4rem'}}>
-                      <img src={mapFlagIcon} alt="" style={{width:'15px',height:'15px',objectFit:'contain'}} />
-                      Titik Rawan Banjir (#{point.id})
-                    </h4>
-                    <div className="popup-title">
-                      {point.kelurahan_spasial ? `${point.kelurahan_spasial} — ${point.kecamatan_spasial || point.nama_kecamatan}` : (point.nama_kecamatan||point.kecamatan||'-')}
-                    </div>
-                    <div className="popup-subtitle">Kelurahan / Kecamatan (Spatial Join)</div>
-                    <div className="popup-stats">
-                      <div className="popup-stat">
-                        <span className="popup-label">Jumlah titik</span>
-                        <span className="popup-value">{Number.isFinite(point.jumlah_titik)?`${point.jumlah_titik} titik`:'-'}</span>
+                {layerInteractive && (
+                  <Popup className="custom-popup" maxWidth={280} minWidth={240} autoPan>
+                    <div className="popup-content">
+                      <h4 style={{display:'flex',alignItems:'center',gap:'.4rem'}}>
+                        <img src={mapFlagIcon} alt="" style={{width:'15px',height:'15px',objectFit:'contain'}} />
+                        Titik Rawan Banjir (#{point.id})
+                      </h4>
+                      <div className="popup-title">
+                        {point.kelurahan_spasial ? `${point.kelurahan_spasial} — ${point.kecamatan_spasial || point.nama_kecamatan}` : (point.nama_kecamatan||point.kecamatan||'-')}
                       </div>
-                      <div className="popup-stat">
-                        <span className="popup-label">Tahun data</span>
-                        <span className="popup-value">{point.tahun||'-'}</span>
-                      </div>
-                      <div className="popup-stat">
-                        <span className="popup-label">Tingkat keparahan</span>
-                        <span className={`severity-badge ${point.severity==='high'?'high':point.severity==='medium'?'medium':'low'}`}>
-                          {point.severity==='high'?'Tinggi':point.severity==='medium'?'Sedang':'Rendah'}
-                        </span>
-                      </div>
-                      {point.perlu_diperiksa && (
-                        <div style={{marginTop:'.35rem', padding:'.3rem .45rem', background:'#fef3c7', border:'1px solid #f59e0b', borderRadius:'6px', fontSize:'.68rem', color:'#92400e'}}>
-                          ⚠️ <strong>Perlu Diperiksa:</strong> Atribut sumber ({point.kecamatan_sumber}) ≠ Polygon spasial ({point.kecamatan_spasial})
+                      <div className="popup-subtitle">Kelurahan / Kecamatan (Spatial Join)</div>
+                      <div className="popup-stats">
+                        <div className="popup-stat">
+                          <span className="popup-label">Jumlah titik</span>
+                          <span className="popup-value">{Number.isFinite(point.jumlah_titik)?`${point.jumlah_titik} titik`:'-'}</span>
                         </div>
-                      )}
+                        <div className="popup-stat">
+                          <span className="popup-label">Tahun data</span>
+                          <span className="popup-value">{point.tahun||'-'}</span>
+                        </div>
+                        <div className="popup-stat">
+                          <span className="popup-label">Tingkat keparahan</span>
+                          <span className={`severity-badge ${point.severity==='high'?'high':point.severity==='medium'?'medium':'low'}`}>
+                            {point.severity==='high'?'Tinggi':point.severity==='medium'?'Sedang':'Rendah'}
+                          </span>
+                        </div>
+                        {point.perlu_diperiksa && (
+                          <div style={{marginTop:'.35rem', padding:'.3rem .45rem', background:'#fef3c7', border:'1px solid #f59e0b', borderRadius:'6px', fontSize:'.68rem', color:'#92400e'}}>
+                            ⚠️ <strong>Perlu Diperiksa:</strong> Atribut sumber ({point.kecamatan_sumber}) ≠ Polygon spasial ({point.kecamatan_spasial})
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </Popup>
+                  </Popup>
+                )}
               </Marker>
             ))}
 
             {/* ── Buffer circles */}
             {activeLayers.bufferZones && selectedAnalysis==='buffer' && analysisResults?.map(p=>(
-              <Circle key={`buf-${p.id}`} center={[p.lat,p.lng]} radius={p.bufferRadiusUsed || bufferRadius}
+              <Circle key={`buf-${p.id}-${interactionMode}`} center={[p.lat,p.lng]} radius={p.bufferRadiusUsed || bufferRadius}
+                interactive={layerInteractive}
                 pathOptions={{color:p.coverage==='Terlayani'?'#10b981':'#ef4444',fillColor:p.coverage==='Terlayani'?'#10b981':'#ef4444',fillOpacity:.08,weight:1.5,opacity:.5,dashArray:'6 3'}}
               >
-                <Popup><div className="popup-content"><h4>Buffer Zone (EPSG:32748)</h4><p><b>Area:</b> {p.kelurahan_spasial ? `${p.kelurahan_spasial} (${p.kecamatan_spasial})` : (p.nama_kecamatan||p.kecamatan)}</p><p><b>Radius Buffer:</b> {p.bufferRadiusUsed || bufferRadius}m</p><p><b>Segmen Sungai Terdekat:</b> {p.nearestDrainage?.distance ?? p.nearestRiverDistance ?? '-'}m {p.nearestDrainage?.type ? `(${p.nearestDrainage.type})` : ''}</p><p><b>Sungai dalam Buffer:</b> {p.drainageInBuffer}</p><p><b>Status:</b> {p.coverage}</p></div></Popup>
+                {layerInteractive && (
+                  <Popup><div className="popup-content"><h4>Buffer Zone (EPSG:32748)</h4><p><b>Area:</b> {p.kelurahan_spasial ? `${p.kelurahan_spasial} (${p.kecamatan_spasial})` : (p.nama_kecamatan||p.kecamatan)}</p><p><b>Radius Buffer:</b> {p.bufferRadiusUsed || bufferRadius}m</p><p><b>Segmen Sungai Terdekat:</b> {p.nearestDrainage?.distance ?? p.nearestRiverDistance ?? '-'}m {p.nearestDrainage?.type ? `(${p.nearestDrainage.type})` : ''}</p><p><b>Sungai dalam Buffer:</b> {p.drainageInBuffer}</p><p><b>Status:</b> {p.coverage}</p></div></Popup>
+                )}
               </Circle>
             ))}
 
             {/* ── Proximity lines */}
             {selectedAnalysis==='proximity' && analysisResults?.filter(p=>p.nearestDrainage?.coords).map(p=>(
-              <Polyline key={`prox-${p.id}`}
+              <Polyline key={`prox-${p.id}-${interactionMode}`}
+                interactive={layerInteractive}
                 positions={[[p.lat,p.lng],[p.nearestDrainage.coords.lat,p.nearestDrainage.coords.lng]]}
                 pathOptions={{color:getProximityLineColor(p.proximityScore),weight:2,opacity:.65,dashArray:p.proximityScore==='Baik'?'0':'4 6'}}
               >
-                <Popup><div className="popup-content"><h4>Jarak Titik Banjir ke Sungai (EPSG:32748)</h4><p><b>Area:</b> {p.kelurahan_spasial ? `${p.kelurahan_spasial} (${p.kecamatan_spasial})` : (p.nama_kecamatan||p.kecamatan)}</p><p><b>Sungai Terdekat:</b> {p.nearestDrainage.type || '-'} ({p.nearestDrainage.geometryType || '-'})</p><p><b>Jarak Segmen:</b> {p.nearestDrainage.distance}m ({p.nearestDrainage.accessibility || '-'})</p><p><b>Skor Kedekatan:</b> {p.proximityScore}</p></div></Popup>
+                {layerInteractive && (
+                  <Popup><div className="popup-content"><h4>Jarak Titik Banjir ke Sungai (EPSG:32748)</h4><p><b>Area:</b> {p.kelurahan_spasial ? `${p.kelurahan_spasial} (${p.kecamatan_spasial})` : (p.nama_kecamatan||p.kecamatan)}</p><p><b>Sungai Terdekat:</b> {p.nearestDrainage.type || '-'} ({p.nearestDrainage.geometryType || '-'})</p><p><b>Jarak Segmen:</b> {p.nearestDrainage.distance}m ({p.nearestDrainage.accessibility || '-'})</p><p><b>Skor Kedekatan:</b> {p.proximityScore}</p></div></Popup>
+                )}
               </Polyline>
             ))}
 
@@ -1853,8 +1882,9 @@ const MapDashboard = ({ onBack }) => {
               if (cfg.type === 'PT') {
                 return (
                   <GeoJSON
-                    key={`topo-${cfg.key}`}
+                    key={`topo-${cfg.key}-${interactionMode}`}
                     data={topoLayerData[cfg.key]}
+                    interactive={layerInteractive}
                     pointToLayer={(feature, latlng) =>
                       L.circleMarker(latlng, {
                         radius: 4,
@@ -1863,9 +1893,10 @@ const MapDashboard = ({ onBack }) => {
                         weight: 0.8,
                         opacity: 0.9,
                         fillOpacity: 0.8,
+                        interactive: layerInteractive,
                       })
                     }
-                    onEachFeature={(feature, layer) => {
+                    onEachFeature={layerInteractive ? (feature, layer) => {
                       const p = feature.properties || {};
                       const label = p.NAMOBJ || p.NAMA || p.nama || p.REMARK || cfg.label;
                       const extra = Object.entries(p)
@@ -1873,16 +1904,17 @@ const MapDashboard = ({ onBack }) => {
                         .slice(0, 5)
                         .map(([k,v]) => `<p><strong>${k}:</strong> ${v}</p>`) .join('');
                       layer.bindPopup(`<div class="custom-popup"><h4 style="color:${cfg.color}">${cfg.label}</h4><p>${label}</p>${extra}<p style="font-size:.8em;color:#64748b;margin-top:6px">Sumber: BIG 1:25.000</p></div>`);
-                    }}
+                    } : undefined}
                   />
                 );
               }
               return (
                 <GeoJSON
-                  key={`topo-${cfg.key}`}
+                  key={`topo-${cfg.key}-${interactionMode}`}
                   data={topoLayerData[cfg.key]}
+                  interactive={layerInteractive}
                   style={() => getTopoStyle(cfg)}
-                  onEachFeature={(feature, layer) => {
+                  onEachFeature={layerInteractive ? (feature, layer) => {
                     const p = feature.properties || {};
                     const label = p.NAMOBJ || p.NAMA || p.nama || p.REMARK || cfg.label;
                     const extra = Object.entries(p)
@@ -1897,7 +1929,7 @@ const MapDashboard = ({ onBack }) => {
                         mouseout:  () => layer.setStyle(def),
                       });
                     }
-                  }}
+                  } : undefined}
                 />
               );
             })}
@@ -1931,8 +1963,9 @@ const MapDashboard = ({ onBack }) => {
 
               return (
                 <GeoJSON
-                  key={batchKey}
+                  key={`${batchKey}-${interactionMode}`}
                   data={{ type: 'FeatureCollection', features: batchFeatures }}
+                  interactive={layerInteractive}
                   style={(feature) => {
                     const featKid = normalizeKelurahanId(
                       feature.properties?.kelurahan_id || feature.properties?.kelurahan || feature.properties?.NAMOBJ
@@ -1947,7 +1980,7 @@ const MapDashboard = ({ onBack }) => {
                       dashArray: '4,2',
                     };
                   }}
-                  onEachFeature={(feature, layer) => {
+                  onEachFeature={layerInteractive ? (feature, layer) => {
                     const props = feature.properties || {};
                     const featKid = normalizeKelurahanId(
                       props.kelurahan_id || props.kelurahan || props.NAMOBJ
@@ -1979,7 +2012,7 @@ const MapDashboard = ({ onBack }) => {
                         </p>
                       </div>
                     `);
-                  }}
+                  } : undefined}
                 />
               );
             })()}
@@ -2009,15 +2042,16 @@ const MapDashboard = ({ onBack }) => {
 
               return (
                 <GeoJSON
-                  key={singleKey}
+                  key={`${singleKey}-${interactionMode}`}
                   data={{ type: 'FeatureCollection', features: singleFeatures }}
+                  interactive={layerInteractive}
                   style={() => ({
                     color: col,
                     fillColor: col,
                     fillOpacity: 0.48,
                     weight: 3,
                   })}
-                  onEachFeature={(feature, layer) => {
+                  onEachFeature={layerInteractive ? (feature, layer) => {
                     const props = feature.properties || {};
                     const kelName = mlResult.kelurahan_name || mlResult.kelurahan || mlPickedKelurahan?.kelurahan || props.kelurahan || props.NAMOBJ || '-';
                     const kecName = mlResult.kecamatan || mlPickedKelurahan?.kecamatan || props.kecamatan || props.WADMKC || '-';
@@ -2042,7 +2076,7 @@ const MapDashboard = ({ onBack }) => {
                         </p>
                       </div>
                     `);
-                  }}
+                  } : undefined}
                 />
               );
             })()}
@@ -2055,33 +2089,36 @@ const MapDashboard = ({ onBack }) => {
               const probs = cls ? formatModelProbabilities(mlResult?.probabilities) : null;
               return (
                 <CircleMarker
-                  key={`ml-loc-${mlPickedPoint.lat}-${mlPickedPoint.lng}`}
+                  key={`ml-loc-${mlPickedPoint.lat}-${mlPickedPoint.lng}-${interactionMode}`}
                   center={[mlPickedPoint.lat, mlPickedPoint.lng]}
                   radius={11}
+                  interactive={layerInteractive}
                   pathOptions={{ color: markerColor, fillColor: markerColor, fillOpacity: 0.5, weight: 2.5, dashArray: cls ? '5,3' : '4,4' }}
                 >
-                  <Popup>
-                    <div className="custom-popup">
-                      <h4>Lokasi Analisis Risiko</h4>
-                      <p><b>Koordinat:</b> {mlPickedPoint.lat.toFixed(5)}, {mlPickedPoint.lng.toFixed(5)}</p>
-                      {mlPickedKelurahan ? (
-                        <p><b>Kelurahan:</b> {mlPickedKelurahan.kelurahan} ({mlPickedKelurahan.kecamatan}, Kota Bekasi) <code>{mlPickedKelurahan.kelurahan_id || ''}</code></p>
-                      ) : (
-                        <p style={{color:'#dc2626', fontSize:'.78rem'}}>Di luar 48 Kelurahan Kota Bekasi</p>
-                      )}
-                      {cls && <>
-                        <p><b>Kelas Prediksi:</b> <span style={{color: markerColor, fontWeight: 700, textTransform:'capitalize'}}>{cls}</span></p>
-                        {probs && (
-                          <p><b>Probabilitas keluaran model:</b> Sedang {probs.sedangPct}% • Tinggi {probs.tinggiPct}%</p>
+                  {layerInteractive && (
+                    <Popup>
+                      <div className="custom-popup">
+                        <h4>Lokasi Analisis Risiko</h4>
+                        <p><b>Koordinat:</b> {mlPickedPoint.lat.toFixed(5)}, {mlPickedPoint.lng.toFixed(5)}</p>
+                        {mlPickedKelurahan ? (
+                          <p><b>Kelurahan:</b> {mlPickedKelurahan.kelurahan} ({mlPickedKelurahan.kecamatan}, Kota Bekasi) <code>{mlPickedKelurahan.kelurahan_id || ''}</code></p>
+                        ) : (
+                          <p style={{color:'#dc2626', fontSize:'.78rem'}}>Di luar 48 Kelurahan Kota Bekasi</p>
                         )}
-                        <p><b>Indeks Turunan (60–100):</b> {mlResult.risk_score}/100</p>
-                        <p style={{color:'#92400e', fontSize:'.72rem', fontWeight: 600}}>
-                          {mlResult.is_offline ? OFFLINE_ESTIMATE_LABEL : (mlResult.model_status || mlResult.status_validasi || ML_VALIDATION_STATUS_UPPER)}
-                        </p>
-                      </>}
-                      {!cls && <p style={{color:'#94a3b8',fontSize:'.8em'}}>Pilih kelurahan Kota Bekasi dan jalankan analisis</p>}
-                    </div>
-                  </Popup>
+                        {cls && <>
+                          <p><b>Kelas Prediksi:</b> <span style={{color: markerColor, fontWeight: 700, textTransform:'capitalize'}}>{cls}</span></p>
+                          {probs && (
+                            <p><b>Probabilitas keluaran model:</b> Sedang {probs.sedangPct}% • Tinggi {probs.tinggiPct}%</p>
+                          )}
+                          <p><b>Indeks Turunan (60–100):</b> {mlResult.risk_score}/100</p>
+                          <p style={{color:'#92400e', fontSize:'.72rem', fontWeight: 600}}>
+                            {mlResult.is_offline ? OFFLINE_ESTIMATE_LABEL : (mlResult.model_status || mlResult.status_validasi || ML_VALIDATION_STATUS_UPPER)}
+                          </p>
+                        </>}
+                        {!cls && <p style={{color:'#94a3b8',fontSize:'.8em'}}>Pilih kelurahan Kota Bekasi dan jalankan analisis</p>}
+                      </div>
+                    </Popup>
+                  )}
                 </CircleMarker>
               );
             })()}
@@ -2097,9 +2134,10 @@ const MapDashboard = ({ onBack }) => {
               const radius = row.priority_score >= 80 ? 12 : row.priority_score >= 65 ? 10 : 8;
               return (
                 <CircleMarker
-                  key={`ml-batch-${row.kelurahan_id || row.index}-${idx}`}
+                  key={`ml-batch-${row.kelurahan_id || row.index}-${idx}-${interactionMode}`}
                   center={[lat, lng]}
                   radius={radius}
+                  interactive={layerInteractive}
                   pathOptions={{
                     color: markerColor,
                     fillColor: markerColor,
@@ -2107,33 +2145,38 @@ const MapDashboard = ({ onBack }) => {
                     weight: 2,
                   }}
                 >
-                  <Popup>
-                    <div className="custom-popup">
-                      <h4>Hasil Prediksi Batch Random Forest</h4>
-                      <p><b>Kelurahan:</b> {row.kelurahan} <code>({row.kelurahan_id || '-'})</code></p>
-                      <p><b>Kecamatan:</b> {row.kecamatan} (Kota Bekasi)</p>
-                      <p><b>Kelas Prediksi:</b> <span style={{color: markerColor, fontWeight: 700, textTransform: 'capitalize'}}>{row.predicted_class}</span></p>
-                      <p><b>Probabilitas keluaran model:</b> Sedang {probs.sedangPct}% • Tinggi {probs.tinggiPct}%</p>
-                      <p><b>Indeks Turunan (60–100):</b> {row.risk_score?.toFixed?.(1) ?? row.risk_score}</p>
-                      <p><b>Label Historis:</b> {row.has_flood_label ? `${row.historical_class} (${row.jumlah_titik} titik)` : 'Belum memiliki catatan titik banjir (Tidak Berlabel)'}</p>
-                      <p style={{color:'#92400e', fontSize:'.72rem', fontWeight: 600}}>{ML_VALIDATION_STATUS_UPPER}</p>
-                    </div>
-                  </Popup>
+                  {layerInteractive && (
+                    <Popup>
+                      <div className="custom-popup">
+                        <h4>Hasil Prediksi Batch Random Forest</h4>
+                        <p><b>Kelurahan:</b> {row.kelurahan} <code>({row.kelurahan_id || '-'})</code></p>
+                        <p><b>Kecamatan:</b> {row.kecamatan} (Kota Bekasi)</p>
+                        <p><b>Kelas Prediksi:</b> <span style={{color: markerColor, fontWeight: 700, textTransform: 'capitalize'}}>{row.predicted_class}</span></p>
+                        <p><b>Probabilitas keluaran model:</b> Sedang {probs.sedangPct}% • Tinggi {probs.tinggiPct}%</p>
+                        <p><b>Indeks Turunan (60–100):</b> {row.risk_score?.toFixed?.(1) ?? row.risk_score}</p>
+                        <p><b>Label Historis:</b> {row.has_flood_label ? `${row.historical_class} (${row.jumlah_titik} titik)` : 'Belum memiliki catatan titik banjir (Tidak Berlabel)'}</p>
+                        <p style={{color:'#92400e', fontSize:'.72rem', fontWeight: 600}}>{ML_VALIDATION_STATUS_UPPER}</p>
+                      </div>
+                    </Popup>
+                  )}
                 </CircleMarker>
               );
             })}
 
             {/* ── Priority circle markers */}
             {selectedAnalysis==='priority' && priorityAreas.map(area=>(
-              <CircleMarker key={`pri-${area.id}`} center={[area.lat,area.lng]}
+              <CircleMarker key={`pri-${area.id}-${interactionMode}`} center={[area.lat,area.lng]}
                 radius={area.priorityLevel==='Sangat Mendesak'?13:area.priorityLevel==='Mendesak'?10:8}
+                interactive={layerInteractive}
                 pathOptions={{
                   color:area.priorityLevel==='Sangat Mendesak'?'#ef4444':area.priorityLevel==='Mendesak'?'#f59e0b':'#10b981',
                   fillColor:area.priorityLevel==='Sangat Mendesak'?'#ef4444':area.priorityLevel==='Mendesak'?'#f59e0b':'#10b981',
                   fillOpacity:.7,weight:2.5,
                 }}
               >
-                <Popup><div className="popup-content"><h4>Area Prioritas Spasial</h4><p><b>Area:</b> {area.displayAreaName||area.nama_kecamatan||area.kecamatan}</p><p><b>Skor:</b> {area.priorityScore !== null ? `${area.priorityScore}/${area.maxPossibleScore || 100}` : 'Data Tidak Lengkap'}</p><p><b>Rincian:</b> Titik (+{area.floodCountScore ?? 0}) • Keparahan (+{area.severityScore ?? 0}){area.bufferComponentIncluded ? ` • Buffer (+${area.bufferScore ?? 0})` : ' • Tanpa Buffer'}</p><p><b>Level:</b> {area.priorityLevel}</p></div></Popup>
+                {layerInteractive && (
+                  <Popup><div className="popup-content"><h4>Area Prioritas Spasial</h4><p><b>Area:</b> {area.displayAreaName||area.nama_kecamatan||area.kecamatan}</p><p><b>Skor:</b> {area.priorityScore !== null ? `${area.priorityScore}/${area.maxPossibleScore || 100}` : 'Data Tidak Lengkap'}</p><p><b>Rincian:</b> Titik (+{area.floodCountScore ?? 0}) • Keparahan (+{area.severityScore ?? 0}){area.bufferComponentIncluded ? ` • Buffer (+${area.bufferScore ?? 0})` : ' • Tanpa Buffer'}</p><p><b>Level:</b> {area.priorityLevel}</p></div></Popup>
+                )}
               </CircleMarker>
             ))}
           </MapContainer>
